@@ -463,8 +463,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           Phone:{' '}
-          <a href="tel:08047359856" className="text-[#B58500] font-semibold hover:underline">
-            080-473-59856
+          <a href="tel:+919973878399" className="text-[#B58500] font-semibold hover:underline">
+            +91 99738 78399
           </a>
         </p>
       </>
