@@ -85,7 +85,7 @@ export async function sendSosAlerts(
   result.pending = eligible.length;
 
   const sends = eligible.map((contact) =>
-    sendTemplateMessage(contact.phone, [ownerName, location, when], env.gupshup.sosTemplateId)
+    sendTemplateMessage(contact.phone, [ownerName, location, when], env.gupshup.sosTemplateId, true)
       .then(() => {
         result.sent += 1;
       })

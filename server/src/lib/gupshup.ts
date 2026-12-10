@@ -29,6 +29,12 @@ export async function sendTemplateMessage(
   phone: string,
   vars: string[],
   templateIdOverride?: string,
+  /**
+   * Send only the fields in Gupshup's own working example for a plain text
+   * template (no isHSM / isTemplate / linkTrackingEnabled / msg_id). Used for the
+   * SOS alert, whose approved template Gupshup confirmed with exactly this request.
+   */
+  minimal = false,
 ): Promise<void> {
   const { userId, token, baseUrl } = env.gupshup;
   const templateId = templateIdOverride ?? env.gupshup.templateId;
@@ -41,12 +47,14 @@ export async function sendTemplateMessage(
     v: '1.1',
     format: 'json',
     method: 'SendMessage',
-    isHSM: 'true',
-    isTemplate: 'true',
-    linkTrackingEnabled: 'true',
-    msg_id: randomUUID(),
     whatsAppTemplateId: templateId!,
   });
+  if (!minimal) {
+    form.set('isHSM', 'true');
+    form.set('isTemplate', 'true');
+    form.set('linkTrackingEnabled', 'true');
+    form.set('msg_id', randomUUID());
+  }
   vars.forEach((value, i) => form.set(`var${i + 1}`, value));
 
   let response: Response;
