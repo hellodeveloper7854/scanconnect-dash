@@ -772,7 +772,7 @@ qrCodesRouter.post('/:code/message', async (req, res) => {
   }
 
   try {
-    await sendTemplateMessage(destinationPhone, [parsed.data.reason, registration]);
+    await sendTemplateMessage(destinationPhone, [parsed.data.reason, registration], undefined, true);
   } catch (err) {
     console.error('Gupshup send failed:', err);
     return res.status(502).json({
