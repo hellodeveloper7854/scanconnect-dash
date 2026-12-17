@@ -94,5 +94,6 @@ export async function defaultPageMarkdown(slug: string): Promise<string | null> 
       ))}
     </>,
   );
-  return `*Last updated: August 2026*\n\n${mod.POLICY_INTRO}\n\n${htmlToMarkdown(body)}\n\n${mod.POLICY_OUTRO}\n`;
+  // No "Last updated" line here: the page frame already shows the real save date.
+  return `${mod.POLICY_INTRO}\n\n${htmlToMarkdown(body)}\n\n${mod.POLICY_OUTRO}\n`;
 }

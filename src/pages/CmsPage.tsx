@@ -4,6 +4,14 @@ import { DashboardFooter } from '../components/DashboardFooter';
 import { Markdown } from '../components/Markdown';
 import { fetchCmsPage, type SitePage } from '../lib/content';
 
+/**
+ * Drops a leading "Last updated: ..." line from page text. The frame already shows the real
+ * save date, and pages saved from an earlier editor default carried their own copy of it,
+ * which made the date appear twice.
+ */
+const stripLeadingLastUpdated = (content: string) =>
+  content.replace(/^\s*[*_]*\s*last updated\s*:?[^\n]*\n+/i, '');
+
 /** The standard public page frame (header, footer) around admin-managed content. */
 export const CmsFrame: React.FC<{ title: string; children: React.ReactNode; updatedAt?: string }> = ({
   title,
@@ -91,7 +99,7 @@ export const CmsPage: React.FC<{ slug: string }> = ({ slug }) => {
   }
   return (
     <CmsFrame title={page.title} updatedAt={page.updatedAt}>
-      <Markdown>{page.content}</Markdown>
+      <Markdown>{stripLeadingLastUpdated(page.content)}</Markdown>
     </CmsFrame>
   );
 };
@@ -116,7 +124,7 @@ export const CmsOverride: React.FC<{ slug: string; children: React.ReactNode }> 
   if (page === null) return <>{children}</>;
   return (
     <CmsFrame title={page.title} updatedAt={page.updatedAt}>
-      <Markdown>{page.content}</Markdown>
+      <Markdown>{stripLeadingLastUpdated(page.content)}</Markdown>
     </CmsFrame>
   );
 };
