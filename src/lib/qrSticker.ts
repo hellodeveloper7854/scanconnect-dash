@@ -346,7 +346,7 @@ const STICKER_ICONS: ((ctx: CanvasRenderingContext2D, cx: number, cy: number, s:
  * vehicle/order QR download) should render through this function so a design
  * change here doesn't need to be repeated in multiple places.
  *
- * Bike/car use a side-by-side layout (white text panel + yellow QR panel),
+ * Bike/car/helmet use the diagonal white/yellow card layout,
  * which fits their landscape aspect ratio. Transport is a tall portrait tag,
  * so it uses a stacked top-to-bottom layout instead — see
  * drawBrandedQrCanvasStacked.
@@ -370,195 +370,222 @@ export async function drawBrandedQrCanvas(
   return canvas;
 }
 
-/** Side-by-side layout used for bike/car: white left panel (wordmark + instructions), yellow right panel (QR + icons). */
+/**
+ * Landscape card (bike / car / helmet). All numbers below are measured on the
+ * approved 1052x660 artwork and scaled to the requested label size.
+ */
+const CARD_REF = { width: 1052, height: 660 };
+const CARD_NAVY = '#0B2233';
+
+const CARD_TEXT: Record<StickerLang, { headline: string[]; subline: string[] }> = {
+  en: {
+    headline: ['Scan to', 'connect with', 'the vehicle', 'owner'],
+    subline: ['SCAN QR WITH PHONE CAMERA OR SCANNER.', 'VISIT SCANCONNECT.CO.IN FOR MORE.'],
+  },
+  hi: {
+    headline: ['वाहन मालिक से', 'संपर्क करने के', 'लिए कोड', 'स्कैन करें।'],
+    subline: ['फ़ोन कैमरा या स्कैनर से QR स्कैन करें।', 'अधिक जानकारी के लिए SCANCONNECT.CO.IN पर जाएं।'],
+  },
+};
+
+/** The five icons under the headline: SOS, siren, phone, warning, no-parking car. */
+function drawCardIcons(ctx: CanvasRenderingContext2D) {
+  const y = 433;
+  const black = '#111111';
+  const red = '#D9252B';
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // SOS
+  ctx.fillStyle = red;
+  ctx.beginPath();
+  ctx.arc(58, y, 23, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(58, y, 19.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 17px Arial, Helvetica, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SOS', 58, y + 1);
+
+  // Siren: dome, base and light rays
+  ctx.fillStyle = black;
+  ctx.strokeStyle = black;
+  ctx.beginPath();
+  ctx.moveTo(128, y + 14);
+  ctx.lineTo(128, y + 1);
+  ctx.arc(139, y + 1, 11, Math.PI, 0);
+  ctx.lineTo(150, y + 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(120, y + 16, 38, 7);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of [
+    [139, -21, 139, -15],
+    [124, -15, 128, -11],
+    [154, -15, 150, -11],
+    [117, 0, 123, 0],
+    [155, 0, 161, 0],
+  ]) {
+    ctx.moveTo(x1, y + y1);
+    ctx.lineTo(x2, y + y2);
+  }
+  ctx.stroke();
+
+  // Phone handset (solid)
+  ctx.save();
+  ctx.translate(218 - 21, y - 21);
+  ctx.scale(42 / 24, 42 / 24);
+  ctx.fill(new Path2D(LUCIDE_ICON_PATHS[2].paths[0]));
+  ctx.restore();
+
+  // Warning triangle
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(303, y - 21);
+  ctx.lineTo(326, y + 19);
+  ctx.lineTo(280, y + 19);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fillRect(301.5, y - 7, 3, 15);
+  ctx.beginPath();
+  ctx.arc(303, y + 13, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Car inside a red "no" sign
+  const cx = 396;
+  const cy = y - 1;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = black;
+  ctx.beginPath(); // roof
+  ctx.moveTo(cx - 11, cy);
+  ctx.lineTo(cx - 7, cy - 8);
+  ctx.lineTo(cx + 7, cy - 8);
+  ctx.lineTo(cx + 11, cy);
+  ctx.fill();
+  ctx.beginPath(); // body
+  ctx.roundRect(cx - 14, cy - 1, 28, 10, 3);
+  ctx.fill();
+  ctx.fillRect(cx - 12, cy + 8, 6, 5);
+  ctx.fillRect(cx + 6, cy + 8, 6, 5);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 10, cy + 2, 5, 3);
+  ctx.fillRect(cx + 5, cy + 2, 5, 3);
+  ctx.strokeStyle = red;
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+  ctx.moveTo(cx - 15.5, cy - 15.5);
+  ctx.lineTo(cx + 15.5, cy + 15.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Card layout used for bike/car/helmet: white/yellow diagonal, headline on the left, QR and brand on the right. */
 function drawBrandedQrCanvasSideBySide(
   qrImage: ImageBitmap,
   opts: { lang: StickerLang; size: StickerSize; displayId?: string },
 ): HTMLCanvasElement {
   const { width, height } = STICKER_DIMENSIONS_PX[opts.size];
-  const text = STICKER_TEXT[opts.lang];
+  const text = CARD_TEXT[opts.lang];
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  const pad = Math.round(height * 0.07);
-  const leftWidth = Math.round(width * 0.52);
-  const rightWidth = width - leftWidth;
+  const scale = Math.min(width / CARD_REF.width, height / CARD_REF.height);
 
-  // Left panel — white background with the "SCAN CONNECT" wordmark + instructions.
+  // Background: white, with a yellow triangle from bottom-left to top-right.
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, leftWidth, height);
-
-  const wordmarkMaxWidth = leftWidth - pad * 2;
-  const wordmarkHeight = drawWordmark(ctx, pad, pad, wordmarkMaxWidth);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#0F0F0F';
-  const headlineTextColor = '#000000';
-  const headlineMaxWidth = leftWidth - pad * 2;
-  const isHindi = opts.lang === 'hi';
-  // Hindi's footer text (subline + matching icon caption) renders smaller than English's, since
-  // the headline above it is now much bigger and needs more of the panel's vertical budget.
-  const sublineFontSizeFitted = Math.round(height * 0.05 * (isHindi ? 0.5 : 0.6));
-  const headlineTop = pad + wordmarkHeight * (isHindi ? 1.9 : 1.35);
-  // Reserve room below the headline for the subline's *actual* wrapped line
-  // count at its full/preferred font size (not shrunk), with extra breathing
-  // room added, so the subline always renders at full size instead of being
-  // squeezed smaller to fit whatever space the headline happened to leave.
-  // (Both languages reserve minimal breathing room here — the headline needs
-  // the space more, and the subline still fits comfortably below it.) The
-  // display ID's line also gets carved out of this same budget so it keeps
-  // an equal `pad` margin below it, matching the panel's other 3 sides —
-  // the headline (the flexible element) yields this room, never the
-  // subline, so the subline's own size is unaffected by whether a display
-  // ID is present.
-  const displayIdFontSizeEstimate = sublineFontSizeFitted;
-  const displayIdReservedHeight = opts.displayId ? displayIdFontSizeEstimate * 1.35 : 0;
-  ctx.font = `normal ${sublineFontSizeFitted}px sans-serif`;
-  const sublineLineCount = wrapText(ctx, text.subline, headlineMaxWidth).length;
-  const headlineMaxHeight =
-    height - headlineTop - pad - sublineFontSizeFitted * 1.35 * sublineLineCount -
-    displayIdReservedHeight;
-
-  // Hindi keeps the headline in the same plain sans-serif family as the subline (Poppins has no
-  // Devanagari glyphs, so it was always silently falling back anyway) at a bigger starting size
-  // and heavier weight, with taller line spacing so the larger glyphs + matras don't overlap.
-  const headlineFontFamily = isHindi ? 'sans-serif' : "'Poppins', sans-serif";
-  const headlineFontWeight = isHindi ? '900' : '800';
-  const headlineLineHeightMult = isHindi ? 1.05 : 1.15;
-  let headlineFontSize = Math.round(height * (isHindi ? 0.1 : 0.125));
-  let headlineLines: { text: string; startWordIndex: number; wordCount: number }[] = [];
-  let headlineLineHeight = 0;
-  while (headlineFontSize > 10) {
-    ctx.font = `${headlineFontWeight} ${headlineFontSize}px ${headlineFontFamily}`;
-    headlineLines = wrapTextWithWordIndex(ctx, text.headline, headlineMaxWidth);
-    headlineLineHeight = headlineFontSize * headlineLineHeightMult;
-    // Matches the true consumed height: headlineY starts at `headlineLineHeight * 0.85` past
-    // headlineTop, then advances by `headlineLineHeight` once per line (including the last) —
-    // so the block is (lines + 0.85) line-heights tall, not just `lines`.
-    if ((headlineLines.length + 0.85) * headlineLineHeight <= headlineMaxHeight) break;
-    headlineFontSize -= 2;
-  }
-  ctx.font = `${headlineFontWeight} ${headlineFontSize}px ${headlineFontFamily}`;
-  ctx.fillStyle = headlineTextColor;
-  let headlineY = headlineTop + headlineLineHeight * 0.85;
-  const underlineFrom = text.headlineUnderlineFrom;
-  for (const line of headlineLines) {
-    ctx.fillText(line.text, pad, headlineY);
-
-    const lineEndWordIndex = line.startWordIndex + line.wordCount;
-    if (lineEndWordIndex > underlineFrom) {
-      const underlineStartInLine = Math.max(0, underlineFrom - line.startWordIndex);
-      const words = line.text.split(' ');
-      const beforeUnderline = words.slice(0, underlineStartInLine).join(' ');
-      const underlinedPart = words.slice(underlineStartInLine).join(' ');
-      const startX = pad + (beforeUnderline ? ctx.measureText(beforeUnderline + ' ').width : 0);
-      const underlineWidth = ctx.measureText(underlinedPart).width;
-      const underlineY = headlineY + headlineFontSize * 0.12;
-      ctx.beginPath();
-      ctx.moveTo(startX, underlineY);
-      ctx.lineTo(startX + underlineWidth, underlineY);
-      ctx.lineWidth = Math.max(2, headlineFontSize * 0.05);
-      ctx.strokeStyle = headlineTextColor;
-      ctx.stroke();
-    }
-
-    headlineY += headlineLineHeight;
-  }
-
-  // Fit the subline into whatever vertical space is actually left below the
-  // headline (not the earlier estimate) — shrinking the font if needed —
-  // so it can never render past the sticker's bottom edge regardless of how
-  // many lines a given language wraps to (Hindi text is visibly wider per
-  // character than English at the same pixel size, so it wraps to more lines
-  // and was previously getting clipped off the bottom of the canvas). The
-  // display ID's line height was already carved out of headlineMaxHeight
-  // above (so the headline yields the room, not the subline — the subline's
-  // own size must stay exactly as it was before the display ID existed),
-  // so this budget only needs to fit the subline itself.
-  const sublineAvailableHeight = height - pad - headlineY;
-  let sublineFontSize = sublineFontSizeFitted;
-  let sublineLines = wrapText(ctx, text.subline, headlineMaxWidth);
-  while (sublineFontSize > 8) {
-    ctx.font = `normal ${sublineFontSize}px sans-serif`;
-    sublineLines = wrapText(ctx, text.subline, headlineMaxWidth);
-    if (sublineLines.length * sublineFontSize * 1.35 <= sublineAvailableHeight) break;
-    sublineFontSize -= 1;
-  }
-  ctx.font = `normal ${sublineFontSize}px sans-serif`;
-  ctx.fillStyle = '#5F5E5E';
-  let sublineY = headlineY + sublineFontSize * (isHindi ? 1.4 : 0.7);
-  for (const line of sublineLines) {
-    ctx.fillText(line, pad, sublineY);
-    sublineY += sublineFontSize * 1.35;
-  }
-
-  // Display ID — same font, size and colour as the subline, but bold, directly beneath it.
-  if (opts.displayId) {
-    ctx.font = `bold ${sublineFontSize}px sans-serif`;
-    ctx.fillStyle = '#5F5E5E';
-    ctx.fillText(opts.displayId, pad, sublineY);
-  }
-
-  // Right panel — brand yellow background with QR code + icon row.
+  ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = STICKER_YELLOW;
-  ctx.fillRect(leftWidth, 0, rightWidth, height);
-
-  // Sized so the white frame's outer edge sits `pad` from the right panel's left/right edges —
-  // the same margin used everywhere else — keeping the yellow gap equal on all sides, including the top.
-  const qrOuterSize = rightWidth - pad * 2;
-  const qrFramePad = qrOuterSize * 0.018;
-  const qrBoxSize = qrOuterSize - qrFramePad * 2;
-  const qrX = leftWidth + pad + qrFramePad;
-  const qrY = pad + qrFramePad;
-  const qrFrameRadius = qrOuterSize * 0.05;
-
-  ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.roundRect(qrX - qrFramePad, qrY - qrFramePad, qrBoxSize + qrFramePad * 2, qrBoxSize + qrFramePad * 2, qrFrameRadius);
+  ctx.moveTo(0, height);
+  ctx.lineTo(width, 0);
+  ctx.lineTo(width, height);
+  ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = CARD_NAVY;
+  ctx.lineWidth = 3 * scale;
+  ctx.strokeRect(1.5 * scale, 1.5 * scale, width - 3 * scale, height - 3 * scale);
 
-  ctx.strokeStyle = '#1B1C1C';
-  ctx.lineWidth = Math.max(3, qrBoxSize * 0.015);
-  ctx.beginPath();
-  ctx.roundRect(qrX - qrFramePad, qrY - qrFramePad, qrBoxSize + qrFramePad * 2, qrBoxSize + qrFramePad * 2, qrFrameRadius);
-  ctx.stroke();
-
+  // Everything else is drawn in artwork coordinates, centred on the label.
   ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(qrX, qrY, qrBoxSize, qrBoxSize, qrFrameRadius * 0.6);
-  ctx.clip();
-  ctx.drawImage(qrImage, qrX, qrY, qrBoxSize, qrBoxSize);
-  ctx.restore();
+  ctx.translate((width - CARD_REF.width * scale) / 2, (height - CARD_REF.height * scale) / 2);
+  ctx.scale(scale, scale);
 
-  const iconRowY = qrY + qrBoxSize + qrFramePad * 2 + pad * 0.9;
-  const iconSize = height * 0.085;
-  const iconGap = rightWidth / (STICKER_ICONS.length + 1);
-  STICKER_ICONS.forEach((draw, i) => {
-    const cx = leftWidth + iconGap * (i + 1);
-    draw(ctx, cx, iconRowY, iconSize);
+  // Headline, each line underlined in yellow. One size for all lines, shrunk until the widest fits.
+  const headlineFamily = opts.lang === 'hi' ? 'sans-serif' : "'Poppins', sans-serif";
+  const headlineSize = Math.min(
+    ...text.headline.map((line) => fitFontSize(ctx, line, 512, opts.lang === 'hi' ? 66 : 82, '800', headlineFamily)),
+  );
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `800 ${headlineSize}px ${headlineFamily}`;
+  text.headline.forEach((line, i) => {
+    const baseline = 98 + i * 85;
+    ctx.fillStyle = '#000000';
+    ctx.fillText(line, 20, baseline);
+    ctx.fillStyle = STICKER_YELLOW;
+    ctx.fillRect(20, baseline + (opts.lang === 'hi' ? 17 : 6), ctx.measureText(line).width, 5);
   });
 
-  ctx.fillStyle = '#1B1C1C';
-  ctx.textAlign = 'center';
-  const captionMaxWidth = rightWidth - pad;
-  // Matches the left panel's footer subline size (`sublineFontSizeFitted`) so both footer texts render at the same size.
-  const captionFontSize = sublineFontSizeFitted;
-  ctx.font = `bold ${captionFontSize}px sans-serif`;
-  const captionLines = wrapText(ctx, text.iconCaption, captionMaxWidth);
-  // The helmet tag's yellow panel is much shorter than bike/car's (same
-  // relative layout, smaller canvas), so the same gap below the icon row
-  // left the caption sitting too low, close to the panel's bottom edge —
-  // a smaller multiplier pulls it back up under the icons.
-  const captionGapMultiplier = opts.size === 'helmet' ? 1.0 : 1.5;
-  let captionY = iconRowY + iconSize * captionGapMultiplier;
-  for (const line of captionLines) {
-    ctx.fillText(line, leftWidth + rightWidth / 2, captionY);
-    captionY += captionFontSize * 1.3;
+  drawCardIcons(ctx);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#111111';
+  const sublineSize = Math.min(
+    ...text.subline.map((line) => fitFontSize(ctx, line, 476, 24, '400', 'Arial, Helvetica, sans-serif')),
+  );
+  ctx.font = `400 ${sublineSize}px Arial, Helvetica, sans-serif`;
+  text.subline.forEach((line, i) => ctx.fillText(line, 32, 515 + i * 37));
+
+  if (opts.displayId) {
+    ctx.font = '700 22px Arial, Helvetica, sans-serif';
+    fitFontSize(ctx, opts.displayId, 476, 22, '700', 'Arial, Helvetica, sans-serif');
+    ctx.fillText(opts.displayId, 37, 619);
   }
 
+  // QR frame and code.
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(546, 33, 476, 476, 24);
+  ctx.fill();
+  // Drawn slightly larger than the frame and clipped: only the PNG's blank margin is cut off.
+  ctx.clip();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(qrImage, 544, 30, 480, 480);
+  ctx.restore();
+  ctx.strokeStyle = CARD_NAVY;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(546, 33, 476, 476, 24);
+  ctx.stroke();
+
+  // Brand wordmark with a rule either side of the tagline.
+  ctx.fillStyle = '#000000';
+  ctx.textAlign = 'center';
+  fitFontSize(ctx, 'SCAN CONNECT', 468, 66, '700', 'Arial, Helvetica, sans-serif');
+  ctx.fillText('SCAN CONNECT', 779, 578);
+  const taglineFamily = "'Roboto Condensed', sans-serif";
+  fitFontSize(ctx, 'CONNECTING SOLUTIONS', 252, 30, '700', taglineFamily);
+  ctx.fillText('CONNECTING SOLUTIONS', 781, 615);
+  ctx.fillRect(575, 606, 72, 2.5);
+  ctx.fillRect(915, 606, 72, 2.5);
+
+  ctx.restore();
   return canvas;
 }
 
