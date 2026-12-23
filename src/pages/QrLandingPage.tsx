@@ -1364,7 +1364,7 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
                 setSubmitError('Please fix the highlighted fields before continuing.');
                 return;
               }
-              if (!isPhoneVerified) {
+              if (OTP_VERIFICATION_ENABLED && !isPhoneVerified) {
                 setSubmitError('Please verify your phone number before continuing.');
                 return;
               }
