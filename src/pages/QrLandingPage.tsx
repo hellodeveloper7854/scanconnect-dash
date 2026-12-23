@@ -3,7 +3,6 @@ import {
   signInWithPhoneNumber,
   linkWithCredential,
   EmailAuthProvider,
-  createUserWithEmailAndPassword,
   type ConfirmationResult,
 } from 'firebase/auth';
 import {
@@ -64,13 +63,6 @@ const CONTACT_REASONS = [
 ];
 
 const RECAPTCHA_CONTAINER_ID = 'qr-activation-recaptcha';
-
-/**
- * Temporary switch: set back to `true` to restore OTP verification during QR activation.
- * While it is `false` the mobile number is saved WITHOUT being verified, and a new owner's
- * account is created from the email + password in step 4 (so they log in with email).
- */
-const OTP_VERIFICATION_ENABLED: boolean = false;
 
 type Stage = 'loading' | 'invalid' | 'disabled' | 'inactive-prompt' | 'wizard' | 'success' | 'details';
 
@@ -599,45 +591,6 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
     !step4Errors.password &&
     !step4Errors.confirmPassword;
 
-  /** Step 2 while OTP is switched off: no code is sent, just validate and move on. */
-  const continueWithoutOtp = async () => {
-    setStep2Touched(true);
-    if (mobileNumberError) {
-      setSubmitError('Please fix the highlighted field before continuing.');
-      return;
-    }
-    setSubmitError('');
-    setIsVerifyingOtp(true);
-    try {
-      // Someone already logged in activates on that account and skips "Complete Your Profile".
-      setExistingFullName(null);
-      if (auth.currentUser) {
-        const me = await api.get<{ user: { fullName: string; email: string; mobileNumber: string | null } }>('/api/auth/me');
-        const fullName = me.user.fullName.trim();
-        if (fullName) {
-          if (!me.user.mobileNumber) {
-            // The owner must be reachable, so save the number typed here.
-            const idToken = await auth.currentUser.getIdToken();
-            await api.post('/api/auth/register', {
-              idToken,
-              fullName,
-              email: me.user.email,
-              mobileNumber: toE164Phone(mobileNumber),
-            });
-          }
-          setExistingFullName(fullName);
-        }
-      }
-      setStep(3);
-    } catch (err) {
-      // A login with no account behind it (e.g. an earlier attempt that failed) is treated as new.
-      if (err instanceof ApiError && (err.status === 401 || err.status === 404)) setStep(3);
-      else setSubmitError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
-    } finally {
-      setIsVerifyingOtp(false);
-    }
-  };
-
   const sendOtp = async () => {
     setStep2Touched(true);
     if (mobileNumberError) {
@@ -743,34 +696,10 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
     onDone(result);
   };
 
-  /** "Complete Your Profile" while OTP is switched off: create an email/password account. */
-  const createAccountWithoutOtp = async (fullName: string, accountEmail: string) => {
-    const credential = await createUserWithEmailAndPassword(auth, accountEmail, password);
-    try {
-      const idToken = await credential.user.getIdToken();
-      await api.post('/api/auth/register', {
-        idToken,
-        fullName,
-        email: accountEmail,
-        mobileNumber: toE164Phone(mobileNumber),
-      });
-    } catch (err) {
-      // e.g. the mobile number is already registered: remove the half-made login so a retry works.
-      await credential.user.delete().catch(() => {});
-      throw err;
-    }
-  };
-
   const handleFinish = async () => {
     setSubmitError('');
     setIsSubmitting(true);
     try {
-      if (!OTP_VERIFICATION_ENABLED) {
-        const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-        await createAccountWithoutOtp(fullName, email.trim().toLowerCase());
-        await activateQrCode(fullName);
-        return;
-      }
       if (!auth.currentUser) {
         throw new Error('Your session expired. Please verify your phone number again.');
       }
@@ -977,15 +906,7 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
             )}
           </div>
 
-          {!OTP_VERIFICATION_ENABLED ? (
-            <button
-              onClick={continueWithoutOtp}
-              disabled={isVerifyingOtp}
-              className="w-full h-[48px] bg-[#FFED00] hover:bg-[#e0ac00] rounded-lg font-bold text-[#1B1C1C] transition-colors cursor-pointer active:scale-95 disabled:opacity-60 flex items-center justify-center gap-2"
-            >
-              {isVerifyingOtp ? 'Please wait...' : 'Continue'} <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : !isOtpSent ? (
+          {!isOtpSent ? (
             <button
               onClick={sendOtp}
               disabled={isSendingOtp}
@@ -1190,9 +1111,7 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-bold text-[#5D5F5F]">
-              {OTP_VERIFICATION_ENABLED ? 'Username (Phone Number)' : 'Mobile Number'}
-            </label>
+            <label className="text-xs font-bold text-[#5D5F5F]">Username (Phone Number)</label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]" />
               <input
@@ -1202,9 +1121,7 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
                 className="w-full h-[46px] pl-10 pr-3 bg-[#F5F3F3] border border-[#CCC7AA] rounded-lg text-sm text-[#5F5E5E] outline-none"
               />
             </div>
-            <p className="text-[10px] text-[#9CA3AF]">{OTP_VERIFICATION_ENABLED
-                ? 'This is your login username. It cannot be changed.'
-                : 'Log in with the email and password you set below.'}</p>
+            <p className="text-[10px] text-[#9CA3AF]">This is your login username. It cannot be changed.</p>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -1364,7 +1281,7 @@ const ActivationWizard: React.FC<{ code: string; onDone: (r: DetailsData) => voi
                 setSubmitError('Please fix the highlighted fields before continuing.');
                 return;
               }
-              if (OTP_VERIFICATION_ENABLED && !isPhoneVerified) {
+              if (!isPhoneVerified) {
                 setSubmitError('Please verify your phone number before continuing.');
                 return;
               }
